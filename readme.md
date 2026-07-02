@@ -5,6 +5,8 @@ Study Assistant is a Streamlit web app that helps students study faster using Ge
 ## Features
 
 - Chat-style input at the bottom of the page.
+- Chat history keeps every question and answer on screen.
+- Student questions use a 🎓 avatar and assistant answers use a 👻 avatar.
 - PDF and image upload support.
 - Arabic and English response options.
 - Student level selection.

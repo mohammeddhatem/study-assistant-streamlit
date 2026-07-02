@@ -1,4 +1,3 @@
-import html
 import hashlib
 import os
 import tempfile
@@ -45,9 +44,7 @@ def init_session_state():
     defaults = {
         "input_reset_key": 0,
         "sidebar_reset_key": 0,
-        "last_result": "",
-        "last_question": "",
-        "last_files": [],
+        "messages": [],
         "uploaded_file_cache": {},
     }
 
@@ -381,27 +378,25 @@ def normalize_chat_value(chat_value):
     return text, files
 
 
-def render_saved_result():
-    if not st.session_state.last_result:
-        return
+def render_user_message(content, file_names=None):
+    with st.chat_message("user", avatar="🎓"):
+        if content:
+            st.markdown(content)
+        if file_names:
+            st.caption(f'Attached files: {", ".join(file_names)}')
 
-    st.subheader("Result")
 
-    meta_parts = []
-    if st.session_state.last_question:
-        safe_question = html.escape(st.session_state.last_question)
-        meta_parts.append(f"Question: {safe_question}")
-    if st.session_state.last_files:
-        safe_files = [html.escape(file_name) for file_name in st.session_state.last_files]
-        meta_parts.append("Files: " + ", ".join(safe_files))
+def render_assistant_message(content):
+    with st.chat_message("assistant", avatar="👻"):
+        st.markdown(content)
 
-    if meta_parts:
-        st.markdown(
-            f'<div class="result-meta">{" | ".join(meta_parts)}</div>',
-            unsafe_allow_html=True,
-        )
 
-    st.markdown(st.session_state.last_result)
+def render_chat_history():
+    for message in st.session_state.messages:
+        if message["role"] == "user":
+            render_user_message(message.get("content", ""), message.get("files", []))
+        else:
+            render_assistant_message(message.get("content", ""))
 
 
 def generate_response(user_text, uploaded_files):
@@ -453,6 +448,7 @@ chat_value = st.chat_input(
 
 if chat_value:
     user_text, uploaded_files = normalize_chat_value(chat_value)
+    uploaded_file_names = [uploaded_file.name for uploaded_file in uploaded_files]
 
     if not user_text and not uploaded_files:
         st.warning("Please type a topic or upload a file first.")
@@ -460,21 +456,34 @@ if chat_value:
         st.error("Gemini API key is missing. Add GEMINI_API_KEY to .streamlit/secrets.toml.")
     else:
         with result_area:
-            st.subheader("Result")
-            with st.spinner("Generating your study material..."):
-                try:
-                    result = generate_response(user_text, uploaded_files)
+            render_chat_history()
+            render_user_message(user_text, uploaded_file_names)
 
-                    st.session_state.last_result = result
-                    st.session_state.last_question = user_text
-                    st.session_state.last_files = [uploaded_file.name for uploaded_file in uploaded_files]
+            try:
+                with st.chat_message("assistant", avatar="👻"):
+                    with st.spinner("Generating your study material..."):
+                        result = generate_response(user_text, uploaded_files)
 
-                    reset_input_area(reset_sidebar=bool(uploaded_files))
-                    st.rerun()
+                st.session_state.messages.append(
+                    {
+                        "role": "user",
+                        "content": user_text,
+                        "files": uploaded_file_names,
+                    }
+                )
+                st.session_state.messages.append(
+                    {
+                        "role": "assistant",
+                        "content": result,
+                    }
+                )
 
-                except Exception as e:
-                    st.error("Something went wrong.")
-                    st.write(e)
+                reset_input_area(reset_sidebar=bool(uploaded_files))
+                st.rerun()
+
+            except Exception as e:
+                st.error("Something went wrong.")
+                st.write(e)
 else:
     with result_area:
-        render_saved_result()
+        render_chat_history()
